@@ -152,6 +152,11 @@ Var
  vParamChar,
  ParamsURI     : String;
  vParamMethods : TRESTDWParamsMethods;
+ vBestLen,
+ vBestComp,
+ vBestItem     : Integer;
+ vBestIsEvent  : Boolean;
+ vRest         : String;
  Procedure ParseParams;
  Var
   lst       : TStringList;
@@ -274,6 +279,7 @@ Var
  End;
 Begin
  Result   := False;
+ vBestLen := -1; vBestComp := -1; vBestItem := -1; vBestIsEvent := False;
  If Length(URL) = 0 Then
   Exit;
  ParseURL;
@@ -303,15 +309,19 @@ Begin
             vTempValue :=  '/' + vTempValue;
           End;
         End;
-       If SameText(vTempRoute, Copy(vTempValue, InitStrPos, Length(vTempRoute))) Then
+       If SameText(vTempRoute, Copy(vTempValue, InitStrPos, Length(vTempRoute))) And
+          (Length(vTempRoute) > vBestLen) Then
         Begin
          Result         := True;
+         vBestLen       := Length(vTempRoute);
+         vBestComp      := I;
+         vBestItem      := A;
+         vBestIsEvent   := True;
          vTempURL       := vTempRoute;
-         Delete(vTempValue, InitStrPos, Length(vTempRoute));
-         vTempParamsURI := vTempValue;
+         vRest          := vTempValue;
+         Delete(vRest, InitStrPos, Length(vTempRoute));
+         vTempParamsURI := vRest;
          vParamMethods  := TRESTDWServerEvents(Components[I]).Events[A].Params;
-         BuildCORS(TRESTDWServerEvents(Components[I]).Events[A].Routes, CORS_CustomHeaders);
-         Break;
         End;
       End;
     End
@@ -329,33 +339,40 @@ Begin
           vTempValue := vTempValue + vParamChar;
        vTempRoute := TRESTDWServerContext(Components[I]).ContextList[A].BaseURL   +
                      TRESTDWServerContext(Components[I]).ContextList[A].ContextName + vParamChar;
-       If SameText(vTempRoute, Copy(vTempValue, InitStrPos, Length(vTempRoute))) Then
+       If SameText(vTempRoute, Copy(vTempValue, InitStrPos, Length(vTempRoute))) And
+          (Length(vTempRoute) > vBestLen) Then
         Begin
          Result         := True;
+         vBestLen       := Length(vTempRoute);
+         vBestComp      := I;
+         vBestItem      := A;
+         vBestIsEvent   := False;
          vTempURL       := vTempRoute;
-         Delete(vTempValue, InitStrPos, Length(vTempRoute));
-         vTempParamsURI := vTempValue;
+         vRest          := vTempValue;
+         Delete(vRest, InitStrPos, Length(vTempRoute));
+         vTempParamsURI := vRest;
          vParamMethods  := TRESTDWServerContext(Components[I]).ContextList[A].Params;
-         BuildCORS(TRESTDWServerContext(Components[I]).ContextList[A].Routes, CORS_CustomHeaders);
-         Break;
         End;
       End;
      End;
-   If Result Then
-    Begin
-     CopyParams(vParamMethods);
-     URL       := vTempURL;
-     If Not vIsQuery Then
-      ParamsURI := vParamChar + ParamsURI
-     Else
-      ParamsURI := '?' + ParamsURI;
-     If vTempParamsURI <> '' Then
-      If vTempParamsURI[Length(vTempParamsURI) - FinalStrPos] = '/' Then
-       Delete(vTempParamsURI, Length(vTempParamsURI) - FinalStrPos, 1);
-     ParamsURI := vTempParamsURI + ParamsURI;
-     ParseParams;
-     Break;
-    End;
+  End;
+ If Result Then
+  Begin
+   If vBestIsEvent Then
+    BuildCORS(TRESTDWServerEvents(Components[vBestComp]).Events[vBestItem].Routes, CORS_CustomHeaders)
+   Else
+    BuildCORS(TRESTDWServerContext(Components[vBestComp]).ContextList[vBestItem].Routes, CORS_CustomHeaders);
+   CopyParams(vParamMethods);
+   URL       := vTempURL;
+   If Not vIsQuery Then
+    ParamsURI := vParamChar + ParamsURI
+   Else
+    ParamsURI := '?' + ParamsURI;
+   If vTempParamsURI <> '' Then
+    If vTempParamsURI[Length(vTempParamsURI) - FinalStrPos] = '/' Then
+     Delete(vTempParamsURI, Length(vTempParamsURI) - FinalStrPos, 1);
+   ParamsURI := vTempParamsURI + ParamsURI;
+   ParseParams;
   End;
  If (Not Result)  And
     ((URL = '')   Or
